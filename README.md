@@ -55,7 +55,7 @@ python src/collect_papers.py
 
 터미널과 Telegram에는 최대 10편의 추천 후보와, 제목·초록 전체를 바탕으로 Gemini가 새로 작성한 한국어 핵심 요약 한 문장이 표시됩니다. 전체 결과는 `data/latest_candidates.json`에 저장됩니다. 이 결과 파일은 임시 실행 결과이므로 Git에 올라가지 않습니다.
 
-최대 10편의 한국어 요약은 Gemini API에 한 번의 묶음 요청으로 보냅니다. Gemini 무료 API가 일시적으로 과부하(HTTP 503) 상태이거나 요청 한도(HTTP 429)에 도달하면, 이 묶음 요청은 전체 실행 기준 최대 30분 동안 대기·재시도합니다. 30분 안에 복구되지 않으면 해당 실행은 실패로 끝나며 Telegram은 전송되지 않습니다.
+최대 10편의 한국어 요약은 Gemini API에 한 번의 묶음 요청으로 보냅니다. Gemini 무료 API가 일시적으로 과부하(HTTP 503) 상태이거나 요청 한도(HTTP 429)에 도달하면, 이 묶음 요청은 전체 실행 기준 최대 30분 동안 5분 간격으로 재시도합니다. 30분 안에 복구되지 않으면 해당 실행은 영문 핵심 요약 전송으로 전환됩니다.
 
 Gemini API 키가 없거나 한국어 요약이 끝내 실패하더라도, 알림 자체는 중단하지 않습니다. 이때는 OpenAlex 또는 저널 랜딩 페이지 초록에서 추출한 영문 핵심 한 문장을 Telegram에 전송합니다.
 
@@ -92,7 +92,7 @@ GitHub 저장소에서 **Settings → Secrets and variables → Actions → New 
 - `TELEGRAM_BOT_TOKEN`
 - `TELEGRAM_CHAT_ID`
 
-`.github/workflows/daily-alert.yml`은 매주 월요일 오전 7:30 KST에 실행됩니다. GitHub의 **Actions → Weekly Research Alert → Run workflow**로 예약 전 수동 시험 실행도 할 수 있습니다.
+`.github/workflows/daily-alert.yml`은 매주 월요일 오전 6:30 KST에 실행됩니다. GitHub의 **Actions → Weekly Research Alert → Run workflow**로 예약 전 수동 시험 실행도 할 수 있습니다.
 
 기본적으로 키워드당 최대 100건씩 3페이지(최대 300건)를 받아 최근 7일의 관련 논문을 놓치지 않게 합니다. 검색 결과 수를 줄여 빠르게 확인하려면 다음처럼 실행합니다.
 

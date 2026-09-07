@@ -13,6 +13,8 @@ from google import genai
 
 # 일시적 과부하(503)·무료 한도(429)에는 전체 요약 요청에서 최대 30분까지 재시도한다.
 MAX_TRANSIENT_RETRY_SECONDS = 30 * 60
+# 무료 티어의 한도 회복 시간을 충분히 확보하기 위해 실패 후에는 5분 간격으로 재시도한다.
+RETRY_INTERVAL_SECONDS = 5 * 60
 
 
 def summarize_in_korean(papers: Iterable[Any], api_key: str) -> list[Any]:
@@ -43,7 +45,6 @@ def _generate_batch_summaries(client: Any, papers: list[Any], deadline: float) -
         '{"summaries":[{"index":1,"summary_ko":"..."}]}\n\n'
         f"논문 목록:\n{json.dumps(records, ensure_ascii=False)}"
     )
-    attempt = 0
     while True:
         try:
             response = client.models.generate_content(model="gemini-3-flash-preview", contents=prompt)
@@ -55,11 +56,10 @@ def _generate_batch_summaries(client: Any, papers: list[Any], deadline: float) -
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise RuntimeError("한국어 요약 생성 실패: Gemini 재시도 30분 제한에 도달했습니다.") from error
-            delay = min(_retry_delay_seconds(message, attempt), max(1, int(remaining)))
+            delay = min(RETRY_INTERVAL_SECONDS, max(1, int(remaining)))
             reason = "무료 한도" if "429" in message else "일시적 서버 과부하"
             print(f"Gemini {reason}: {delay}초 후 요약 묶음 요청을 재시도합니다. (남은 대기 예산 {int(remaining)}초)")
             time.sleep(delay)
-            attempt += 1
 
 
 def _parse_batch_response(value: str, expected_count: int) -> list[str]:
@@ -86,11 +86,3 @@ def _parse_batch_response(value: str, expected_count: int) -> list[str]:
     if missing:
         raise RuntimeError(f"한국어 요약 생성 실패: {', '.join(missing)}번 논문의 요약이 없습니다.")
     return [by_index[index] for index in range(1, expected_count + 1)]
-
-
-def _retry_delay_seconds(message: str, attempt: int) -> int:
-    """Gemini의 retryDelay를 우선하며, 503에는 지수 백오프를 적용한다."""
-    match = re.search(r"retryDelay['\"]?\s*[:=]\s*['\"]?(\d+)s", message)
-    if match:
-        return max(15, int(match.group(1)) + 2)
-    return 15 * (2**attempt) if "503" in message else 60

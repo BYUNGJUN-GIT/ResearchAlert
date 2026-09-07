@@ -3,8 +3,8 @@ name: Weekly Research Alert
 on:
   workflow_dispatch:
   schedule:
-    # 일요일 22:30 UTC = 월요일 07:30 KST
-    - cron: "30 22 * * 0"
+    # 일요일 21:30 UTC = 월요일 06:30 KST
+    - cron: "30 21 * * 0"
 
 concurrency:
   group: daily-research-alert
