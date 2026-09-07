@@ -31,9 +31,14 @@ def main() -> int:
             raise ValueError("--per-keyword는 1~100, --max-pages는 1~10 사이여야 합니다.")
         papers = collect(config, args.per_keyword, args.max_pages, api_key)
         gemini_api_key = os.getenv("GEMINI_API_KEY")
-        if not gemini_api_key:
-            raise RuntimeError("GEMINI_API_KEY 환경 변수가 필요합니다. 한국어 요약을 위해 Gemini API 키를 설정하세요.")
-        papers = summarize_in_korean(papers, gemini_api_key)
+        if papers and not gemini_api_key:
+            print("Gemini API 키가 없어 영문 핵심 요약으로 Telegram을 전송합니다.", file=sys.stderr)
+        elif papers:
+            try:
+                papers = summarize_in_korean(papers, gemini_api_key)
+            except Exception as error:
+                # Gemini의 무료 티어 한도·일시 장애가 전체 주간 알림을 막지 않도록 한다.
+                print(f"Gemini 한국어 요약 실패: 영문 핵심 요약으로 계속 전송합니다. ({error})", file=sys.stderr)
         write_results(papers, args.output)
         print_results(papers)
         if args.dry_run or not papers:
