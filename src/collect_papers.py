@@ -64,7 +64,7 @@ def fetch_recent_works(
     """OpenAlex에서 하나의 검색어에 맞는 최근 article 레코드를 가져온다."""
     all_results: list[dict[str, Any]] = []
     cursor = "*"
-    for _ in range(max_pages):
+    for page_index in range(max_pages):
         query = urlencode(
             {
                 "search": keyword,
@@ -76,7 +76,7 @@ def fetch_recent_works(
             }
         )
         request = Request(f"{OPENALEX_WORKS_URL}?{query}", headers={"User-Agent": USER_AGENT})
-        payload = _request_with_retry(request, keyword)
+        payload = _request_with_retry(request, f"{keyword} (page {page_index + 1})")
         results = payload.get("results")
         if not isinstance(results, list):
             raise RuntimeError("OpenAlex 응답에 results 목록이 없습니다.")
@@ -98,17 +98,31 @@ def _request_with_retry(request: Request, keyword: str) -> dict[str, Any]:
                 return payload
             raise RuntimeError("OpenAlex가 JSON 객체가 아닌 응답을 반환했습니다.")
         except HTTPError as exc:
+            reason = _http_error_reason(exc)
+            reason_detail = f", reason={reason}" if reason else ", reason=미제공"
             if exc.code not in {429, 500, 502, 503, 504} or attempt == 4:
-                raise RuntimeError(f"OpenAlex 요청 실패 (HTTP {exc.code}): {keyword}") from exc
+                raise RuntimeError(f"OpenAlex 요청 실패 (HTTP {exc.code}{reason_detail}): {keyword}") from exc
             retry_after = exc.headers.get("Retry-After")
             wait_seconds = int(retry_after) if retry_after and retry_after.isdigit() else 2**attempt
-            print(f"OpenAlex HTTP {exc.code}; {wait_seconds}초 후 재시도합니다.", file=sys.stderr)
+            print(f"OpenAlex HTTP {exc.code}{reason_detail}; {wait_seconds}초 후 재시도합니다.", file=sys.stderr)
             time.sleep(wait_seconds)
         except URLError as exc:
             if attempt == 4:
                 raise RuntimeError(f"OpenAlex 연결 실패: {exc.reason}") from exc
             time.sleep(2**attempt)
     raise RuntimeError(f"OpenAlex 응답을 받지 못했습니다: {keyword}")
+
+
+def _http_error_reason(error: HTTPError) -> str | None:
+    """오류 JSON의 reason만 추출한다. 응답 본문·요청 URL·API 키는 기록하지 않는다."""
+    try:
+        payload = json.loads(error.read(8192).decode("utf-8", errors="replace"))
+    except (OSError, ValueError):
+        return None
+    reason = payload.get("reason") if isinstance(payload, dict) else None
+    if isinstance(reason, str) and re.fullmatch(r"[a-z0-9_]{1,64}", reason):
+        return reason
+    return None
 
 
 def resolve_source_id(journal: str, api_key: str) -> str | None:
